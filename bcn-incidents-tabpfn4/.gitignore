@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+.env
+# Data downloads and outputs are reproducible and should not be pushed to Git.
+data/raw/*.csv
+data/processed/*.csv
+data/processed/*.json
+data/model/*.csv
+data/model/*.json

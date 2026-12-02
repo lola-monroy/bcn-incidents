@@ -1,0 +1,5 @@
+pandas>=2.0
+numpy>=1.24
+requests>=2.31
+scikit-learn>=1.3
+# Optional for API-hosted TabPFN-4: pip install --upgrade tabpfn-client
