@@ -47,8 +47,8 @@ def clean_col(s: str) -> str:
 
 # Explicit aliases. Unknown schemas fail closed rather than silently produce bad data.
 ALIASES = {
-    'year': ('any', 'ano', 'anio', 'year'),
-    'month': ('mes', 'month', 'mes_any'),
+    'year': ('nk_any', 'any', 'ano', 'anio', 'year'),
+    'month': ('mes_de_any', 'mes', 'month', 'mes_any', 'nom_mes'),
     'district_code': ('codi_districte', 'codigo_distrito', 'district_code', 'cod_districte'),
     'district': ('nom_districte', 'nombre_distrito', 'districte', 'distrito', 'district'),
     'neighborhood_code': ('codi_barri', 'codigo_barrio', 'barri_codi', 'neighborhood_code', 'cod_barri'),
@@ -168,10 +168,37 @@ def harmonize(frame: pd.DataFrame, source_year: int) -> pd.DataFrame:
     counts_raw = df[matches['incidents']].astype('string').str.strip().str.replace(r'\s+', '', regex=True)
     # Count column should be an integer, not a decimal or thousands-separated value.
     out['incidents'] = pd.to_numeric(counts_raw, errors='coerce')
-    invalid = out['month'].isna() | ~out['month'].between(1, 12) | out['neighborhood_code'].isna() | out['incidents'].isna() | out['incidents'].lt(0) | out['incidents'].mod(1).ne(0)
+# Identify genuinely invalid records
+    invalid = (
+        out['month'].isna()
+        | ~out['month'].between(1, 12)
+        | out['incidents'].isna()
+        | out['incidents'].lt(0)
+        | out['incidents'].mod(1).ne(0)
+    ).fillna(True)
+
     if invalid.any():
-        example = out.loc[invalid].head(3).to_dict('records')
-        raise ValueError(f'{source_year}: {invalid.sum()} invalid rows. Example: {example}. Fix source data/aliases before modeling.')
+        print(f"WARNING: {source_year}: Dropping {invalid.sum()} invalid rows.")
+
+        if invalid.mean() > 0.01:
+            raise ValueError(f"{source_year}: More than 1% of rows are invalid.")
+
+        out = out.loc[~invalid].copy()
+
+    # Preserve records with missing geographical information
+    missing_geo = out['neighborhood_code'].isna()
+
+    if missing_geo.any():
+        print(
+            f"WARNING: {source_year}: "
+            f"{missing_geo.sum()} rows without neighborhood information, "
+            f"representing {out.loc[missing_geo, 'incidents'].sum():,.0f} incidents."
+        )
+
+    out['neighborhood_code'] = out['neighborhood_code'].fillna('unknown')
+    out['neighborhood'] = out['neighborhood'].fillna('unknown')
+    out['district_code'] = out['district_code'].fillna('unknown')
+    out['district'] = out['district'].fillna('unknown')
     out['month'] = out['month'].astype(int)
     out['incidents'] = out['incidents'].astype('int64')
     out['category'] = out['category'].fillna('unspecified')
